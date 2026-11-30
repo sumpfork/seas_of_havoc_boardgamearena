@@ -152,8 +152,11 @@ trait CardPlay
             || count(self::actionOptions($action)) > 1;
     }
 
-    /** Nested maneuvers consume the same decision list as the actions that follow them. */
-    private function processCardActionsWithDecisions(array $actions, array &$decisions): CardActionOutcome
+    /**
+     * Nested maneuvers consume the same decision list as the actions that follow them.
+     * $records_next is false for a left/right maneuver's steps, which are not ship outlines.
+     */
+    private function processCardActionsWithDecisions(array $actions, array &$decisions, bool $records_next = true): CardActionOutcome
     {
         $outcome = new CardActionOutcome();
         $this->mytrace("processing card actions");
@@ -204,7 +207,8 @@ trait CardPlay
                         ["action" => $pivot],
                         ["action" => PrimitiveCardPlayAction::FORWARD],
                     ];
-                    $outcome->absorb($this->processCardActionsWithDecisions($maneuver, $decisions), $cost);
+                    // One ship outline: a collision inside it resumes at the card's next outline.
+                    $outcome->absorb($this->processCardActionsWithDecisions($maneuver, $decisions, false), $cost);
                     break;
                 case PrimitiveCardPlayAction::FIRE:
                 case PrimitiveCardPlayAction::FIRE2:
@@ -231,13 +235,16 @@ trait CardPlay
             }
             if ($outcome->collisionOccurred) {
                 // "After resolving the collision, Cannon fire depicted at the next ship outline may
-                // be resolved." Nested calls record their own next action first; the outer level
-                // overwrites it, so what survives is the next outline on the card itself.
-                $player_id = $this->getActivePlayerId();
-                if ($i + 1 < count($actions)) {
-                    $this->setNextActionOnCard((int) $player_id, $actions[$i + 1]);
-                } else {
-                    $this->clearNextActionOnCard((int) $player_id);
+                // be resolved." The innermost sequence with an action left after the collision
+                // records it; outer levels only fill in when the inner one ran out.
+                if (!$outcome->nextActionRecorded) {
+                    $player_id = (int) $this->getActivePlayerId();
+                    if ($records_next && $i + 1 < count($actions)) {
+                        $this->setNextActionOnCard($player_id, $actions[$i + 1]);
+                        $outcome->nextActionRecorded = true;
+                    } else {
+                        $this->clearNextActionOnCard($player_id);
+                    }
                 }
                 break;
             }

@@ -118,6 +118,26 @@ final class PostCollisionFireTest extends TestCase
         $this->assertSame(self::FIRE, json_decode($this->game->stored, true), 'range and cost must survive');
     }
 
+    /** Nimble Hull wraps the whole card in a choice of sequences; the shot inside must survive. */
+    public function testCollisionInsideAWrappingSequenceKeepsItsCannon(): void
+    {
+        $this->collidingBoard();
+        $wrapped = [[
+            'action' => 'choice',
+            'choices' => [['action' => 'sequence', 'actions' => [['action' => 'forward'], self::FIRE], 'name' => 'resolve once']],
+        ]];
+        $this->game->processCardActions($wrapped, ['resolve once']);
+        $this->assertSame(self::FIRE, json_decode($this->game->stored, true));
+    }
+
+    /** A left/right maneuver is one outline: a collision inside it resumes at the card's next one. */
+    public function testCollisionInsideAManeuverResumesAfterIt(): void
+    {
+        $this->collidingBoard();
+        $this->game->processCardActions([['action' => 'left'], self::FIRE], []);
+        $this->assertSame(self::FIRE, json_decode($this->game->stored, true));
+    }
+
     public function testCollisionOnTheLastActionLeavesNothingToFire(): void
     {
         $this->collidingBoard();

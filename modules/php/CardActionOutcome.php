@@ -30,6 +30,8 @@ final class CardActionOutcome
         public array $bootyCards = [],
         /** Set when a captain ability needs the player's input: the state to go to instead. */
         public ?int $captainState = null,
+        /** Set once the action at the next ship outline after the collision has been stored. */
+        public bool $nextActionRecorded = false,
     ) {
     }
 
@@ -45,6 +47,7 @@ final class CardActionOutcome
             }
         }
         $this->collisionOccurred = $this->collisionOccurred || $other->collisionOccurred;
+        $this->nextActionRecorded = $this->nextActionRecorded || $other->nextActionRecorded;
         $this->shipwreckEvents = array_merge($this->shipwreckEvents, $other->shipwreckEvents);
         $this->bootyCards = array_merge($this->bootyCards, $other->bootyCards);
     }
