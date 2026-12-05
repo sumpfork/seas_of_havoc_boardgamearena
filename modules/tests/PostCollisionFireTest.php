@@ -130,6 +130,33 @@ final class PostCollisionFireTest extends TestCase
         $this->assertSame(self::FIRE, json_decode($this->game->stored, true));
     }
 
+    /** Nimble Hull's repeated left/right, ramming on the repeat: the card's shot is still there. */
+    public function testRammingOnTheNimbleHullRepeatKeepsTheShot(): void
+    {
+        $board = $this->getMockBuilder(SeaBoard::class)->disableOriginalConstructor()
+            ->onlyMethods(['moveObjectForward', 'turnObject', 'findObject'])->getMock();
+        $board->method('turnObject')->willReturn(['type' => 'turn']);
+        $board->method('findObject')->willReturn(null); // no shipwrecks to pick up
+        // The first maneuver's two moves succeed; the repeat's second move rams.
+        $board->method('moveObjectForward')->willReturnOnConsecutiveCalls(
+            ['type' => 'move'], ['type' => 'move'], ['type' => 'move'],
+            ['type' => 'collision', 'colliders' => $this->colliders],
+        );
+        (new ReflectionProperty(SeasOfHavoc::class, 'seaboard'))->setValue($this->game, $board);
+        $this->game->setGameStateValue('active_ship', 1);
+
+        $left_or_right = ['action' => 'choice', 'choices' => [['action' => 'left'], ['action' => 'right']]];
+        $wrapped = [[
+            'action' => 'choice',
+            'choices' => [
+                ['action' => 'sequence', 'actions' => [$left_or_right, self::FIRE], 'name' => 'resolve once'],
+                ['action' => 'sequence', 'actions' => [$left_or_right, $left_or_right, self::FIRE], 'name' => 'resolve once more'],
+            ],
+        ]];
+        $this->game->processCardActions($wrapped, ['resolve once more', 'left', 'left']);
+        $this->assertSame(self::FIRE, json_decode($this->game->stored, true));
+    }
+
     /** A left/right maneuver is one outline: a collision inside it resumes at the card's next one. */
     public function testCollisionInsideAManeuverResumesAfterIt(): void
     {

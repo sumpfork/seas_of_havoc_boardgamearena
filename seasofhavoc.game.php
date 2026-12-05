@@ -200,11 +200,14 @@ class SeasOfHavoc extends Table
     private static function material(): array
     {
         if (self::$material === null) {
-            // The file assigns $this->...; a bare object takes them (closures cannot bind to stdClass).
-            $material = new #[\AllowDynamicProperties] class {};
-            (function () {
-                require __DIR__ . "/modules/material.inc.php";
-            })->call($material);
+            // The file assigns $this->...; a bare object takes them.
+            $material = new #[\AllowDynamicProperties] class {
+                public function load(): void
+                {
+                    require __DIR__ . "/modules/material.inc.php";
+                }
+            };
+            $material->load();
             foreach (array_keys($material->playable_cards) as $t) {
                 $material->playable_cards[$t]["card_type"] = $t;
             }
@@ -1429,6 +1432,67 @@ class SeasOfHavoc extends Table
             $this->seaboard->removeObject($target["x"], $target["y"], "player_ship", $target["arg"]);
             [$x, $y] = $squares[$i];
             $this->seaboard->placeObject($x, $y, ["type" => "player_ship", "arg" => $target["arg"], "heading" => Heading::NORTH]);
+        }
+    }
+
+    /**
+     * Studio only: Nimble Hull ramming on its repeated maneuver, then firing after the collision.
+     * Plays on to the next sea turn and gives the active player an active Nimble Hull, resources and
+     * the left-or-right-then-fire card (image 41). Their ship faces north at (2,4) and a target sits
+     * at (4,4): "right" resolved twice ends the first maneuver at (3,3) facing east, and the repeat
+     * turns south and rams. Pivot left after the ram to bring the target to starboard. Rewrites
+     * state without notifications: reload the page afterwards.
+     */
+    public function debug_nimbleHullRam(): void
+    {
+        for ($i = 0; $i < 3 && $this->gamestate->getCurrentMainStateId() !== STATE_SEA_TURN; $i++) {
+            $this->debug_playToEndOfPhase();
+        }
+        if ($this->gamestate->getCurrentMainStateId() !== STATE_SEA_TURN) {
+            throw new \Bga\GameFramework\SystemException("No sea turn to set the ram up in");
+        }
+        $player_id = (int) $this->getActivePlayerId();
+        $ship_arg = $this->activeShipArg($player_id);
+        $others = array_values(array_filter(
+            $this->seaboard->getAllObjectsFlat(),
+            fn($o) => $o["type"] === "player_ship" && $o["arg"] != $ship_arg,
+        ));
+        if (count($others) === 0) {
+            throw new \Bga\GameFramework\SystemException("Nothing to ram: play with 2+ players");
+        }
+
+        self::DbQuery("REPLACE INTO player_ship_upgrades (player_id, upgrade_key, is_activated) VALUES ('$player_id', 'sloop_of_war_nimble_hull', 1)");
+        $this->clearUpgradeUses(["sloop_of_war_nimble_hull"]);
+        foreach (["sail" => 10, "cannonball" => 10, "doubloon" => 10] as $resource => $count) {
+            $this->playerSetResourceCount($player_id, $resource, $count);
+        }
+
+        $card_type = null;
+        foreach ($this->playable_cards as $type => $card) {
+            if (($card["image_id"] ?? null) === 41) {
+                $card_type = $type;
+            }
+        }
+        $cards = $card_type === null ? [] : $this->cards->getCardsOfType($card_type);
+        if (count($cards) === 0) {
+            throw new \Bga\GameFramework\SystemException("No left-or-right-then-fire card (image 41) to hand out");
+        }
+        $this->cards->moveCard((int) reset($cards)["id"], "hand", $player_id);
+
+        // Clear the route, the target's square and the parking spots of everything but ships.
+        $route = [[2, 4], [2, 3], [3, 3], [4, 3], [4, 4]];
+        $parking = [[0, 0], [1, 0], [2, 0], [3, 0], [4, 0]];
+        foreach ($this->seaboard->getAllObjectsFlat() as $o) {
+            if ($o["type"] === "player_ship") {
+                $this->seaboard->removeObject($o["x"], $o["y"], $o["type"], (string) $o["arg"]);
+            } elseif (in_array([$o["x"], $o["y"]], array_merge($route, $parking), true)) {
+                $this->seaboard->removeObject($o["x"], $o["y"], $o["type"], (string) $o["arg"]);
+            }
+        }
+        $this->seaboard->placeObject(2, 4, ["type" => "player_ship", "arg" => $ship_arg, "heading" => Heading::NORTH]);
+        foreach ($others as $i => $other) {
+            [$x, $y] = $i === 0 ? [4, 4] : $parking[$i - 1];
+            $this->seaboard->placeObject($x, $y, ["type" => "player_ship", "arg" => $other["arg"], "heading" => Heading::NORTH]);
         }
     }
 }
