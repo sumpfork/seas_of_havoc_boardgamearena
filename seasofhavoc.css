@@ -345,6 +345,22 @@ html[data-theme="dark"] .soh_cp_board .soh_resource {
 .bgabutton_blue .soh_resource.soh_log_resource.soh_infamy {
   background-position: -22px -22px;
 }
+/* Score is infamy: show the infamy glyph instead of the framework's star in player panels. */
+.player_score .fa-star {
+  width: 18px;
+  height: 18px;
+  background: url("img/resources.png") -18px -18px / 72px 72px no-repeat;
+  /* Centres the skull on the digits ("middle" sits ~1px low, -3px ~1px high). */
+  vertical-align: -4px;
+}
+.player_score .fa-star::before {
+  content: none;
+}
+html[data-theme="dark"] .player_score .fa-star {
+  background-color: #f5ead8;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px #f5ead8;
+}
 /* Resource buttons: solid beige, no default button gradient */
 .soh_flagish {
   background-image: url("img/flags_1stplayer.png");
