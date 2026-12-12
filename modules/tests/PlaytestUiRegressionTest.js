@@ -320,10 +320,14 @@ const purchases = loadModule("purchases.js", {
     },
   },
 });
-const timelyGame = (bootyRes) => ({
+const timelyGame = (bootyRes, held = { sail: 1, cannonball: 1, doubloon: 5 }) => ({
   ...iconGame,
+  player_captain: "merchant",
+  canPlayerAfford: utils.canPlayerAfford,
+  merchantCost: utils.merchantCost,
+  merchantSubstitutions: utils.merchantSubstitutions,
   purchaseButtonHtml: () => "",
-  getPlayerResources: () => ({ sail: 1, cannonball: 1, doubloon: 5 }),
+  getPlayerResources: () => held,
   getMyBootyTokenRes: () => bootyRes,
   getMyBootyTokenId: () => 7,
   assertNoStrayMarketCards() {},
@@ -335,6 +339,7 @@ const timelyGame = (bootyRes) => ({
     1: { cost: { sail: 2, cannonball: 1, doubloon: 3 } },
     2: { cost: { doubloon: 99 } },
     3: { cost: { sail: 2, doubloon: 5 } },
+    4: { cost: { cannonball: 2 } },
   },
   market: {
     getCards: () => [{ id: 42, type: 1 }, { id: 43, type: 2 }, { id: 44, type: 3 }],
@@ -356,6 +361,22 @@ purchases.addTimelyTradingPurchaseButtons.call(timelyGame({ sail: 1 }));
 assert.equal(placed[2].disabledClass, undefined);
 placed[2].onclick();
 assert.deepEqual({ ...action.args }, { card_id: 44, doubloons_as_cannonballs: 0, doubloons_as_sails: 0, use_booty_card_id: 7 });
+// The Merchant's booty doubloons are wild: 2 of them pay a 2-cannonball card with nothing in hand.
+placed.length = 0;
+const brokeMerchant = timelyGame({ doubloon: 2 }, {});
+brokeMerchant.market = { getCards: () => [{ id: 45, type: 4 }], slots: { market_slot_n1: "s1" } };
+brokeMerchant.marketSlotMap = { 45: "market_slot_n1" };
+purchases.addTimelyTradingPurchaseButtons.call(brokeMerchant);
+assert.equal(placed[0].disabledClass, undefined, "booty doubloons stand in for cannonballs");
+placed[0].onclick();
+assert.deepEqual({ ...action.args }, { card_id: 45, doubloons_as_cannonballs: 2, doubloons_as_sails: 0, use_booty_card_id: 7 });
+// One booty token can be split across market purchases: what one card leaves goes to the next.
+{
+  const g = { ...utils, getPlayerResources: () => ({}) };
+  assert.deepEqual({ ...g.bootyLeftover({ sail: 2, choice: 1 }, { sail: 1 }) }, { sail: 1, choice: 1 });
+  assert.deepEqual({ ...g.bootyLeftover({ sail: 1, choice: 2 }, { sail: 1, cannonball: 1 }) }, { choice: 1 });
+  assert.deepEqual({ ...g.bootyLeftover({ doubloon: 2 }, { doubloon: 3 }) }, {});
+}
 // Extortion uses every flag you control, in an order you choose: the flags on the player board.
 let chosenFlag = null;
 iconGame.onExtortionFlagChosen = flag => { chosenFlag = flag; };

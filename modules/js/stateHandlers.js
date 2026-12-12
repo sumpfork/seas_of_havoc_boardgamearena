@@ -29,7 +29,7 @@ define(["dojo/dom-class", "dojo/dom-construct", "dojo/query", g_gamethemeurl + "
         case "cardPurchases": {
           if (!this._restoringFromBootyConfirm) {
             this.cards_purchased = [];
-            this._bootyUsedForPurchase = false;
+            this._purchaseBooty = null;
             this._savePurchaseSnapshot();
           }
           this.updateCardPurchaseButtons(true);
@@ -39,7 +39,7 @@ define(["dojo/dom-class", "dojo/dom-construct", "dojo/query", g_gamethemeurl + "
         case "cardPurchasesPrivate": {
           if (!this._restoringFromBootyConfirm) {
             this.cards_purchased = [];
-            this._bootyUsedForPurchase = false;
+            this._purchaseBooty = null;
             this._savePurchaseSnapshot();
           }
           this.updateCardPurchaseButtons(true);

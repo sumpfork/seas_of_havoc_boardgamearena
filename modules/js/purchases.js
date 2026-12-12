@@ -181,23 +181,23 @@ define([
     addTimelyTradingPurchaseButtons: function () {
       this.assertNoStrayMarketCards("at Timely Trading");
       query(".soh_purchase_card_button").forEach(domConstruct.destroy);
-      const have = this.getPlayerResources();
-      // Doubloons to substitute for what `cost` (after any booty) leaves short, or null if even that falls short.
-      const substitutions = (cost) => {
-        const subs = {
-          doubloons_as_cannonballs: Math.max(0, (cost.cannonball || 0) - (have.cannonball || 0)),
-          doubloons_as_sails: Math.max(0, (cost.sail || 0) - (have.sail || 0)),
-        };
-        const doubloons = (cost.doubloon || 0) + subs.doubloons_as_cannonballs + subs.doubloons_as_sails;
-        return doubloons <= (have.doubloon || 0) ? subs : null;
+      // The substitution that gets the most out of the booty token (its doubloons stand in too).
+      const bestWithBooty = (cost) => {
+        let best = null;
+        for (const c of this.merchantSubstitutions(cost, true)) {
+          const sub = this.merchantCost(cost, c.cb, c.sail);
+          const tokenRes = this.getMyBootyTokenRes(sub);
+          if (!this.bootyOverlapsCost(tokenRes, sub)) continue;
+          const resolved = this.resolveBootyResources(tokenRes, sub);
+          const covered = Object.keys(sub).reduce((n, r) => n + Math.min(resolved[r] || 0, sub[r]), 0);
+          if (!best || covered > best.covered) best = { ...c, cost: sub, covered };
+        }
+        return best;
       };
       for (const slot_card of this.market.getCards()) {
         const cost = this.playable_cards[slot_card.type].cost || {};
-        const tokenRes = this.getMyBootyTokenRes(cost);
-        const withBooty = this.bootyOverlapsCost(tokenRes, cost)
-          ? substitutions(this.computeEffectiveCost(cost, this.resolveBootyResources(tokenRes, cost)))
-          : null;
-        const withoutBooty = substitutions(cost);
+        const withBooty = bestWithBooty(cost);
+        const withoutBooty = this.merchantSubstitutions(cost, false)[0];
         const slot_id = this.marketSlotMap[slot_card.id];
         const button = domConstruct.place(
           this.purchaseButtonHtml({
@@ -215,18 +215,19 @@ define([
         // The Merchant's doubloons stand in automatically here, so say so: otherwise the card looks
         // unaffordable. (With a booty token on offer, this is the price without it.)
         const subs = withoutBooty || withBooty;
-        const swaps = [["doubloons_as_cannonballs", "cannonball"], ["doubloons_as_sails", "sail"]]
+        const swaps = [["cb", "cannonball"], ["sail", "sail"]]
           .filter(([key]) => subs[key] > 0)
           .map(([key, resource]) => subs[key] + " " + this.resourceIcon("doubloon") + " " + _("as") + " " + this.resourceIcon(resource));
         if (swaps.length) button.innerHTML += " (" + swaps.join(", ") + ")";
         const send = (useBooty) => {
-          const args = { card_id: slot_card.id, ...(useBooty ? withBooty : withoutBooty) };
-          if (useBooty) args.use_booty_card_id = this.getMyBootyTokenId(cost);
+          const subs = useBooty ? withBooty : withoutBooty;
+          const args = { card_id: slot_card.id, doubloons_as_cannonballs: subs.cb, doubloons_as_sails: subs.sail };
+          if (useBooty) args.use_booty_card_id = this.getMyBootyTokenId(withBooty.cost);
           this.bgaPerformAction("actTimelyTradingPurchaseCard", args);
         };
         button.addEventListener("click", () =>
           withBooty
-            ? this._sendWithOptionalBooty(cost, send, _("Use your booty token to help pay for this card?"), !!withoutBooty)
+            ? this._sendWithOptionalBooty(withBooty.cost, send, _("Use your booty token to help pay for this card?"), !!withoutBooty)
             : send(false),
         );
       }
@@ -299,18 +300,7 @@ define([
       var cannonballCost = card.cost.cannonball || 0;
       var sailCost = card.cost.sail || 0;
       if (this.player_captain === "merchant" && (cannonballCost > 0 || sailCost > 0)) {
-        var playerRes = this.getPlayerResources();
-        var doubloonAvail = (playerRes.doubloon || 0) - (card.cost.doubloon || 0);
-        var minCb = Math.max(0, cannonballCost - (playerRes.cannonball || 0));
-        var minSail = Math.max(0, sailCost - (playerRes.sail || 0));
-        var combinations = [];
-        for (var cb = minCb; cb <= cannonballCost; cb++) {
-          for (var sail = minSail; sail <= sailCost; sail++) {
-            if (cb + sail <= doubloonAvail) {
-              combinations.push({ cb: cb, sail: sail });
-            }
-          }
-        }
+        var combinations = this.merchantSubstitutions(card.cost, true);
         if (combinations.length > 1) {
           this._pendingMerchantPurchase = { slot_card: slot_card, card: card, slotnumber: slotnumber, combinations: combinations };
           this.setClientState("client_merchantSubstitute", {
@@ -333,32 +323,23 @@ define([
      * Finalize a card purchase: move card, spend resources, record in cards_purchased.
      */
     _finalizePurchase: function (slot_card, card, slotnumber, useBooty) {
-      var effectiveCost = Object.assign({}, card.cost);
-
-      // Apply Merchant doubloon substitutions
       var doubloonsAsCannonballs = this._pendingDoubloonsAsCannonballs || 0;
-      this._pendingDoubloonsAsCannonballs = 0;
-      if (doubloonsAsCannonballs > 0) {
-        effectiveCost.cannonball = (effectiveCost.cannonball || 0) - doubloonsAsCannonballs;
-        effectiveCost.doubloon = (effectiveCost.doubloon || 0) + doubloonsAsCannonballs;
-        if (effectiveCost.cannonball <= 0) delete effectiveCost.cannonball;
-      }
       var doubloonsAsSails = this._pendingDoubloonsAsSails || 0;
+      this._pendingDoubloonsAsCannonballs = 0;
       this._pendingDoubloonsAsSails = 0;
-      if (doubloonsAsSails > 0) {
-        effectiveCost.sail = (effectiveCost.sail || 0) - doubloonsAsSails;
-        effectiveCost.doubloon = (effectiveCost.doubloon || 0) + doubloonsAsSails;
-        if (effectiveCost.sail <= 0) delete effectiveCost.sail;
-      }
+      var effectiveCost = this.merchantCost(card.cost, doubloonsAsCannonballs, doubloonsAsSails);
 
+      var bootyId = null;
       if (useBooty) {
         var tokenRes = this.getMyBootyTokenRes(effectiveCost);
-        if (tokenRes) {
-          var bootyResolved = this.resolveBootyResources(tokenRes, effectiveCost);
-          effectiveCost = this.computeEffectiveCost(effectiveCost, bootyResolved);
-          var msg = this.formatBootyUsageMessage(bootyResolved, effectiveCost);
-          if (msg) this.showMessage(msg, "info");
-        }
+        bootyId = this.getMyBootyTokenId(effectiveCost);
+        var bootyResolved = this.resolveBootyResources(tokenRes, effectiveCost);
+        var msg = this.formatBootyUsageMessage(bootyResolved, effectiveCost);
+        if (msg) this.showMessage(msg, "info");
+        // Whatever the token has left can go toward another card bought this phase.
+        this._purchaseBooty = { id: bootyId, res: this.bootyLeftover(tokenRes, effectiveCost) };
+        this.consumeBootyToken(bootyId);
+        effectiveCost = this.computeEffectiveCost(effectiveCost, bootyResolved);
       }
 
       this.playerSpendResources(effectiveCost);
@@ -395,9 +376,7 @@ define([
         doubloons_as_sails: doubloonsAsSails,
       };
       if (useBooty) {
-        entry.use_booty_card_id = this.getMyBootyTokenId(card.cost);
-        this._bootyUsedForPurchase = true;
-        this.consumeBootyToken(entry.use_booty_card_id);
+        entry.use_booty_card_id = bootyId;
       }
       this.cards_purchased.push(entry);
 
@@ -457,12 +436,13 @@ define([
      * This runs the booty-token check and finalization.
      */
     onClickPurchaseButton_afterMerchant: function (slot_card, card, slotnumber) {
-      // Check if player has an unused booty token with resources that overlap this card's cost
-      var tokenRes = !this._bootyUsedForPurchase ? this.getMyBootyTokenRes(card.cost) : null;
-      var bootyOverlap = this.bootyOverlapsCost(tokenRes, card.cost);
+      // Check if player has booty value left with resources that overlap this card's cost
+      var cost = this.merchantCost(card.cost, this._pendingDoubloonsAsCannonballs || 0, this._pendingDoubloonsAsSails || 0);
+      var tokenRes = this.getMyBootyTokenRes(cost);
+      var bootyOverlap = this.bootyOverlapsCost(tokenRes, cost);
 
       if (bootyOverlap) {
-        var canAffordWithout = this.canPlayerAfford(card.cost, false);
+        var canAffordWithout = this.canPlayerAfford(cost, false, false);
 
         if (!canAffordWithout) {
           this._finalizePurchase(slot_card, card, slotnumber, true);
@@ -559,7 +539,7 @@ define([
       }
 
       this.cards_purchased = [];
-      this._bootyUsedForPurchase = false;
+      this._purchaseBooty = null;
       this._pendingDoubloonsAsCannonballs = 0;
       this._pendingDoubloonsAsSails = 0;
 

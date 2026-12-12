@@ -797,6 +797,7 @@ trait IslandPhase
         // Group by player for notification
         $purchases_by_player = [];
         $purchased_card_ids = [];
+        $payments = [];
 
         foreach ($pending as $purchase) {
             $player_id = $purchase["player_id"];
@@ -835,8 +836,11 @@ trait IslandPhase
                 }
             }
 
-            // Pay for the card (optionally using booty token)
-            $this->payWithOptionalBooty($player_id, $cost, $use_booty_card_id);
+            // A booty token's value can be split across purchases, so each token pays once, toward
+            // the combined cost of every card it was put toward.
+            $payment = "$player_id:" . ($use_booty_card_id ?? 0);
+            $payments[$payment] ??= ["player_id" => $player_id, "booty" => $use_booty_card_id, "cost" => []];
+            $payments[$payment]["cost"] = $this->sum_array_by_key($payments[$payment]["cost"], $cost);
 
             // Move card to player's hand
             $this->cards->moveCard($card_id, "hand", $player_id);
@@ -848,6 +852,10 @@ trait IslandPhase
             }
             $purchases_by_player[$player_id][] = $card_id;
             $purchased_card_ids[] = $card_id;
+        }
+
+        foreach ($payments as $payment) {
+            $this->payWithOptionalBooty($payment["player_id"], $payment["cost"], $payment["booty"]);
         }
 
         // Notify all players about purchases

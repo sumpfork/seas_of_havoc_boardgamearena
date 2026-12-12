@@ -117,6 +117,15 @@ final class PirateQueenCardAbilityTest extends TestCase {
         $this->assertInstanceOf(CardActionOutcome::class, $result);
     }
 
+    public function testRallyTheFlagsWithNoFlagToTakeStillGainsInfamyWhenLeading(): void {
+        $this->game->mockAvailableFlags = [];
+        $this->game->mockUniqueTokens = ["green_flag" => "1", "tan_flag" => "1", "blue_flag" => "2", "red_flag" => null];
+
+        $this->game->processRallyTheFlags("1");
+
+        $this->assertSame([["player_id" => "1", "amount" => 1]], $this->game->infamyAwards);
+    }
+
     public function testArgRallyTheFlagsReturnsUnownedFlags(): void {
         $this->game->mockUniqueTokens = [
             "green_flag" => null,

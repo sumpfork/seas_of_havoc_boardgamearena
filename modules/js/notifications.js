@@ -206,7 +206,7 @@ define([
       });
 
       this.cards_purchased = [];
-      this._bootyUsedForPurchase = false;
+      this._purchaseBooty = null;
 
       console.groupEnd();
     },

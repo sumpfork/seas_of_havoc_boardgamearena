@@ -1126,15 +1126,7 @@ define([
 
       // Merchant ability: doubloons can cover cannonball and sail costs for market purchases
       if (includeMerchant && this.player_captain === "merchant") {
-        var adjusted = Object.assign({}, resource_cost);
-        for (const r of ["cannonball", "sail"]) {
-          var shortfall = Math.max(0, (adjusted[r] || 0) - (playerResources[r] || 0));
-          if (shortfall > 0) {
-            adjusted[r] -= shortfall;
-            adjusted.doubloon = (adjusted.doubloon || 0) + shortfall;
-          }
-        }
-        return this.canPlayerAfford(adjusted, includeBooty, false);
+        return this.merchantSubstitutions(resource_cost, includeBooty).length > 0;
       }
 
       var affordable = true;
@@ -1155,6 +1147,53 @@ define([
         return this.canPlayerAfford(reducedCost, false);
       }
       return false;
+    },
+
+    /** A market cost with `cb` of its cannonballs and `sail` of its sails paid in doubloons instead (Merchant). */
+    merchantCost: function (cost, cb, sail) {
+      var out = Object.assign({}, cost);
+      out.doubloon = (out.doubloon || 0) + cb + sail;
+      out.cannonball = (out.cannonball || 0) - cb;
+      out.sail = (out.sail || 0) - sail;
+      for (var res of ["doubloon", "cannonball", "sail"]) {
+        if (out[res] <= 0) delete out[res];
+      }
+      return out;
+    },
+
+    /**
+     * The Merchant's affordable ways to pay a market cost: every { cb, sail } count of doubloons
+     * standing in for cannonballs and sails, fewest first. A booty token's doubloons count too.
+     */
+    merchantSubstitutions: function (cost, includeBooty) {
+      var combinations = [];
+      for (var cb = 0; cb <= (cost.cannonball || 0); cb++) {
+        for (var sail = 0; sail <= (cost.sail || 0); sail++) {
+          if (this.canPlayerAfford(this.merchantCost(cost, cb, sail), includeBooty, false)) {
+            combinations.push({ cb: cb, sail: sail });
+          }
+        }
+      }
+      return combinations;
+    },
+
+    /**
+     * What is left of a booty token's value after it paid toward `cost`; the rest can still go
+     * toward another market purchase in the same phase.
+     */
+    bootyLeftover: function (tokenRes, cost) {
+      var resolved = this.resolveBootyResources(tokenRes, cost);
+      var left = {};
+      var choiceUsed = 0;
+      for (var res in resolved) {
+        var fixed = tokenRes[res] || 0;
+        var used = Math.min(resolved[res], cost[res] || 0);
+        var fixedUsed = Math.min(fixed, used);
+        if (fixed > fixedUsed) left[res] = fixed - fixedUsed;
+        choiceUsed += used - fixedUsed;
+      }
+      if ((tokenRes.choice || 0) > choiceUsed) left.choice = tokenRes.choice - choiceUsed;
+      return left;
     },
 
     /**
@@ -1213,6 +1252,8 @@ define([
      * Get the current player's booty token resources, or null if none.
      */
     getMyBootyTokenRes: function (cost) {
+      // A token already put toward a market purchase this phase offers only what it has left.
+      if (this._purchaseBooty) return Object.keys(this._purchaseBooty.res).length ? this._purchaseBooty.res : null;
       var token = this.pickBootyTokenForCost(cost);
       if (!token) return null;
       return (this.gamedatas.booty_token_resources || {})[token.type_arg] || null;
@@ -1254,6 +1295,7 @@ define([
     },
 
     getMyBootyTokenId: function (cost) {
+      if (this._purchaseBooty) return this._purchaseBooty.id;
       var token = this.pickBootyTokenForCost(cost);
       return token ? token.id : null;
     },

@@ -509,9 +509,26 @@ trait CaptainAbilities
     function processRallyTheFlags(string $player_id): CardActionOutcome|int
     {
         if (empty($this->getRallyTheFlagsOptions($player_id))) {
+            // No flag to take, but the Infamy for leading on flags still applies (FAQ).
+            $this->rallyTheFlagsInfamy($player_id);
             return new CardActionOutcome();
         }
         return STATE_RALLY_THE_FLAGS;
+    }
+
+    private function rallyTheFlagsInfamy(string $player_id): void
+    {
+        $flag_counts = $this->getPlayerFlagCounts();
+        $my_flags = $flag_counts[$player_id] ?? 0;
+        $others = array_filter($flag_counts, fn($id) => $id != $player_id, ARRAY_FILTER_USE_KEY);
+        if ($my_flags > 0 && $my_flags > (empty($others) ? 0 : max($others))) {
+            $this->scoreInfamy(
+                $player_id,
+                1,
+                "captain",
+                clienttranslate('${player_name}\'s Rally the Flags: gains 1 [infamy] for controlling the most flags'),
+            );
+        }
     }
 
     /**
@@ -544,18 +561,7 @@ trait CaptainAbilities
         }
 
         $this->acquireToken($player_id, $flag_key);
-
-        $flag_counts = $this->getPlayerFlagCounts();
-        $my_flags = $flag_counts[$player_id] ?? 0;
-        $others = array_filter($flag_counts, fn($id) => $id != $player_id, ARRAY_FILTER_USE_KEY);
-        if ($my_flags > 0 && $my_flags > (empty($others) ? 0 : max($others))) {
-            $this->scoreInfamy(
-                $player_id,
-                1,
-                "captain",
-                clienttranslate('${player_name}\'s Rally the Flags: gains 1 [infamy] for controlling the most flags'),
-            );
-        }
+        $this->rallyTheFlagsInfamy($player_id);
 
         return STATE_NEXT_PLAYER_SEA_PHASE;
     }
