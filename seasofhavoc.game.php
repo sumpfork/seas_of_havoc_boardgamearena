@@ -68,6 +68,7 @@ if (!defined("STATE_END_GAME")) {
     define("STATE_DRAFT_CAPTAIN", 30);
     define("STATE_DRAFT_SHIP", 31);
     define("STATE_EXTRA_RATIONS", 32);
+    define("STATE_NIMBLE_HULL_REPEAT", 33);
     define("STATE_END_GAME", 99);
 }
 
@@ -174,6 +175,8 @@ class SeasOfHavoc extends Table
             "seafeatures_pending" => 38,
             // Counts island and sea phases started, so debug play can stop at the end of one.
             "phase_number" => 39,
+            // Nimble Hull collided on its first maneuver: the card type to resolve again, else 0.
+            "nimble_hull_repeat_card_type" => 40,
         ]);
 
         $this->cards = $this->deckFactory->createDeck("card");
@@ -944,6 +947,10 @@ class SeasOfHavoc extends Table
         if ($chain_shot !== null) {
             return $chain_shot;
         }
+        // Nimble Hull's first maneuver collided: with the collision resolved, the card goes again.
+        if ((int) $this->getGameStateValue("nimble_hull_repeat_card_type") !== 0) {
+            return STATE_NIMBLE_HULL_REPEAT;
+        }
         // The flag action is part of the card, so it resolves before whirlpools and gusts. Blue's
         // "take another turn" only queues the turn; it is taken below.
         $type = (int) $this->getGameStateValue("pending_card_flag_type");
@@ -1439,8 +1446,8 @@ class SeasOfHavoc extends Table
      * Studio only: Nimble Hull ramming on its repeated maneuver, then firing after the collision.
      * Plays on to the next sea turn and gives the active player an active Nimble Hull, resources and
      * the left-or-right-then-fire card (image 41). Their ship faces north at (2,4) and a target sits
-     * at (4,4): "right" resolved twice ends the first maneuver at (3,3) facing east, and the repeat
-     * turns south and rams. Pivot left after the ram to bring the target to starboard. Rewrites
+     * at (4,4): "right" resolved twice ends the first resolution (which fires) at (3,3) facing east,
+     * and the repeated maneuver turns south and rams; the repeat does not fire. Rewrites
      * state without notifications: reload the page afterwards.
      */
     public function debug_nimbleHullRam(): void

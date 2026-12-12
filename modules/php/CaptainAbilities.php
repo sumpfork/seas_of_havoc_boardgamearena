@@ -653,6 +653,7 @@ trait CaptainAbilities
 
     function actSkipRallyTheFlags(): mixed
     {
+        $this->rallyTheFlagsInfamy((string) $this->getActivePlayerId());
         return STATE_NEXT_PLAYER_SEA_PHASE;
     }
 

@@ -472,6 +472,11 @@ trait ZombieMoves
     }
 
     /** Fire the collision-interrupted shot, with a random affordable option (skipping is one). */
+    function zombieNimbleHullRepeat(int $player_id): mixed
+    {
+        return $this->actSkipNimbleHullRepeat();
+    }
+
     function zombiePostCollisionFire(int $player_id): mixed
     {
         [$decisions, $booty] = $this->zombieCardDecisions($player_id, [$this->argPostCollisionFire()["action"]]);

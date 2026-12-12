@@ -242,6 +242,10 @@ define(["dojo/dom-class", "dojo/dom-construct", "dojo/query", g_gamethemeurl + "
           this.cleanupCardPlayDialog();
           break;
 
+        case "nimbleHullRepeat":
+          this.cleanupCardPlayDialog();
+          break;
+
         case "cardFlag":
         case "scrapCard":
         case "client_extortionScrap":
@@ -314,6 +318,14 @@ define(["dojo/dom-class", "dojo/dom-construct", "dojo/query", g_gamethemeurl + "
             this.statusBar.addActionButton(_("Skip flag action"), () => {
               this.bgaPerformAction("actSkipCardFlag", {});
             }, { color: "secondary" });
+            break;
+
+          case "nimbleHullRepeat":
+            this.statusBar.addActionButton(_("Resolve the maneuver again"), () => this.showNimbleHullRepeatDialog(args));
+            this.statusBar.addActionButton(_("End turn"), () => {
+              this.bgaPerformAction("actSkipNimbleHullRepeat", {});
+            }, { color: "secondary" });
+            this.showNimbleHullRepeatDialog(args);
             break;
 
           case "postCollisionFire": {

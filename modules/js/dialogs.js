@@ -53,6 +53,7 @@ define([
       }
       this.dep_tree = null;
       this._captainCopyId = null;
+      this._nimbleRepeat = false;
       this._previewActions = null;
       this.clearCardPreview();
       domConstruct.destroy("card_display_dialog");
@@ -103,6 +104,23 @@ define([
       this.showCardPlayDialog(card, null);
       dom.byId("play_card_button").textContent = _("Row");
       dom.byId("pass_card_button").textContent = _("Cancel");
+    },
+
+    /**
+     * Nimble Hull after a collision on the first resolution: the card's maneuver (no firing) again,
+     * for the ship that collided, sending actNimbleHullRepeat. Its pass button ends the turn instead.
+     */
+    showNimbleHullRepeatDialog: function (args) {
+      this.showCardPlayDialog({ ...this.playable_cards[args.card_type], actions: args.actions }, null);
+      this._nimbleRepeat = true;
+      dom.byId("pass_card_button").textContent = _("End turn");
+      // The card applies to the ship that collided; the other one cannot be picked now.
+      const ship = String(args.ship).endsWith("_2") ? "2" : "1";
+      query('input[name="card_ship"]').forEach((radio) => {
+        radio.checked = radio.value === ship;
+        radio.disabled = true;
+      });
+      this.updateCardPreview();
     },
 
     _sendRow: function (decisions) {
@@ -182,6 +200,16 @@ define([
           }
           var totalCost = this._computeTotalPlayCost(this.dep_tree);
           var captainCopyId = this._captainCopyId;
+          if (this._nimbleRepeat) {
+            this._sendWithOptionalBooty(totalCost, (useBooty) => {
+              const params = { decisions: JSON.stringify(decisionSummary) };
+              if (useBooty) params.use_booty_card_id = this.getMyBootyTokenId(totalCost);
+              this.bgaPerformAction("actNimbleHullRepeat", params);
+              this.cleanupCardPlayDialog();
+            }, _("Use your booty token to help pay for this card?"));
+            console.groupEnd();
+            return;
+          }
 
           this._sendWithOptionalBooty(
             totalCost,
@@ -202,6 +230,11 @@ define([
             return;
           }
           if (this._captainCopyId !== null) {
+            this.cleanupCardPlayDialog();
+            return;
+          }
+          if (this._nimbleRepeat) {
+            this.bgaPerformAction("actSkipNimbleHullRepeat", {});
             this.cleanupCardPlayDialog();
             return;
           }

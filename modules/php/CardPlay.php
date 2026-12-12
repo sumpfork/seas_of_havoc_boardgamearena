@@ -189,7 +189,15 @@ trait CardPlay
             $cost = $action["cost"] ?? [];
             switch ($typed_action) {
                 case PrimitiveCardPlayAction::SEQUENCE:
-                    $outcome->absorb($this->processCardActionsWithDecisions($action["actions"], $decisions), $cost);
+                    $inner = $this->processCardActionsWithDecisions($action["actions"], $decisions);
+                    if (!empty($action["nimble_first_pass"]) && $inner->collisionOccurred) {
+                        // Nimble Hull: a collision on the first resolution is resolved as usual
+                        // (discard, ram, pivot, the shot at the next outline), then the maneuver
+                        // repeats. The repeat is not the next outline, so nothing is stored for it.
+                        $inner->nimbleRepeatPending = true;
+                        $inner->nextActionRecorded = true;
+                    }
+                    $outcome->absorb($inner, $cost);
                     break;
                 case PrimitiveCardPlayAction::CHOICE:
                     if ($decision === self::NIMBLE_HULL_CHOICE) {
@@ -559,6 +567,9 @@ trait CardPlay
             }
 
             $this->mydump("final card play outcome", $outcome);
+            if ($outcome->nimbleRepeatPending) {
+                $this->setGameStateValue("nimble_hull_repeat_card_type", $card_type);
+            }
 
             // Pay the total cost from all actions (optionally using booty token)
             if (!empty($outcome->cost)) {
@@ -663,6 +674,59 @@ trait CardPlay
         }
 
         return $this->postCollisionFireState() ?? "collisionResolved";
+    }
+
+    /** Nimble Hull after a collision on the first resolution: the maneuver to resolve again. */
+    function argNimbleHullRepeat(): array
+    {
+        $card_type = (int) $this->getGameStateValue("nimble_hull_repeat_card_type");
+        return [
+            "card_type" => $card_type,
+            "actions" => $this->nimbleHullRepeatActions($card_type),
+            "ship" => $this->activeShipArg($this->getActivePlayerId()),
+        ];
+    }
+
+    /** The card's maneuver (extended maneuver included), without its firing. */
+    private function nimbleHullRepeatActions(int $card_type): array
+    {
+        // Nimble Hull is used up by now, so this is the card as printed (and upgraded).
+        $actions = $this->upgradedCardActions($this->playable_cards[$card_type], $this->getActivePlayerId());
+        return ShipUpgrades::maneuverActions($actions);
+    }
+
+    function actNimbleHullRepeat(array $decisions, ?int $use_booty_card_id = null)
+    {
+        return $this->withInfamyAfterNotifications(fn() => $this->nimbleHullRepeatNow($decisions, $use_booty_card_id));
+    }
+
+    private function nimbleHullRepeatNow(array $decisions, ?int $use_booty_card_id)
+    {
+        $player_id = (int) $this->getActivePlayerId();
+        $card_type = (int) $this->getGameStateValue("nimble_hull_repeat_card_type");
+        $this->setGameStateValue("nimble_hull_repeat_card_type", 0);
+        $outcome = $this->processCardActions($this->nimbleHullRepeatActions($card_type), $decisions);
+        if (!empty($outcome->cost)) {
+            $this->payWithOptionalBooty($player_id, $outcome->cost, $use_booty_card_id);
+        }
+        $this->bga->notify->all("cardPlayed", clienttranslate('${player_name}\'s Nimble Hull: resolves the maneuver again'), [
+            "player_name" => $this->getPlayerNameById($player_id),
+            "player_id" => $player_id,
+            "ship" => $this->activeShipArg($player_id),
+            "card_id" => null,
+            "card_type" => $card_type,
+            "moveChain" => $outcome->actionChain,
+            "cost" => $outcome->cost,
+            "salvaged_shipwrecks" => $outcome->shipwreckEvents,
+        ]);
+        $this->notifyBootyCollected($player_id, $outcome->bootyCards);
+        return $outcome->collisionOccurred ? $this->collisionPenaltyState() : STATE_NEXT_PLAYER_SEA_PHASE;
+    }
+
+    function actSkipNimbleHullRepeat(): int
+    {
+        $this->setGameStateValue("nimble_hull_repeat_card_type", 0);
+        return STATE_NEXT_PLAYER_SEA_PHASE;
     }
 
     function argCardFlag(): array

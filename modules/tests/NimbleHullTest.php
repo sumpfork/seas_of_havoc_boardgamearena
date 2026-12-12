@@ -9,9 +9,11 @@ class NimbleHullUT extends RebelAndTreasureSeekerCardUT
 {
     public array $moves = [];
     public array $used = [];
+    /** The move (1-based) that collides, if any. */
+    public ?int $collideOnMove = null;
     public function processSimpleAction(PrimitiveCardPlayAction $action_type): CardActionOutcome {
         $this->moves[] = $action_type->value;
-        return new CardActionOutcome();
+        return new CardActionOutcome(collisionOccurred: count($this->moves) === $this->collideOnMove);
     }
     public function getActiveShipUpgrades($player_id): array {
         return $player_id == 1 ? ['sloop_of_war_nimble_hull' => true] : [];
@@ -64,6 +66,60 @@ final class NimbleHullTest extends TestCase
         $outcome = $game->processCardActions($actions, [SeasOfHavoc::NIMBLE_HULL_CHOICE, 'forward', 'skip']);
         $this->assertSame(['forward', 'forward', 'forward'], $game->moves);
         $this->assertSame(['sail' => 1], $outcome->cost);
+    }
+
+    /** Collide on the first maneuver, pivot, then resolve the card again (FAQ, Nimble Hull). */
+    public function testCollisionOnTheFirstManeuverResolvesTheCardAgain(): void {
+        $game = new NimbleHullUT();
+        $game->collideOnMove = 1;
+        $type = array_key_first(array_filter($game->playable_cards, fn($c) => $c['image_id'] === 22));
+        $actions = $game->upgradedCardActions($game->playable_cards[$type], '1');
+        $outcome = $game->processCardActions($actions, [SeasOfHavoc::NIMBLE_HULL_CHOICE, 'forward', 'skip', 'right']);
+        $this->assertTrue($outcome->collisionOccurred);
+        $this->assertTrue($outcome->nimbleRepeatPending);
+        $this->assertSame(['forward'], $game->moves, 'the collision ends the first maneuver');
+
+        $game->setGameStateValue('nimble_hull_repeat_card_type', $type);
+        $this->assertSame(STATE_NIMBLE_HULL_REPEAT, $game->stNextPlayerSeaPhase());
+        $this->assertSame($type, $game->argNimbleHullRepeat()['card_type']);
+        // Nimble Hull is used up: the repeat is the card as printed, with fresh choices.
+        $this->assertSame(STATE_NEXT_PLAYER_SEA_PHASE, $game->actNimbleHullRepeat(['right']));
+        $this->assertSame(['forward', 'forward', 'pivot right', 'forward'], $game->moves);
+        $this->assertSame(0, (int) $game->getGameStateValue('nimble_hull_repeat_card_type'));
+    }
+
+    /** The card resolves as usual, firing included; then only its maneuver repeats (FAQ). */
+    public function testTheCardFiresOnTheFirstResolutionAndTheRepeatIsManeuverOnly(): void {
+        $game = new NimbleHullUT();
+        $type = array_key_first(array_filter($game->playable_cards, fn($c) => $c['image_id'] === 41));
+        $isFire = fn($a) => in_array($a['action'] instanceof PrimitiveCardPlayAction ? $a['action']->value : $a['action'], ['fire', 'fire2', 'fire3'], true);
+        $twice = $game->upgradedCardActions($game->playable_cards[$type], '1')[0]['choices'][1]['actions'];
+        $this->assertTrue($twice[0]['nimble_first_pass']);
+        $this->assertNotEmpty(array_filter($twice[0]['actions'], $isFire), 'the first resolution fires');
+        $this->assertEmpty(array_filter(array_slice($twice, 1), $isFire), 'the repeat does not');
+
+        $game->useNimbleHull('1');
+        $game->setGameStateValue('nimble_hull_repeat_card_type', $type);
+        $repeat = $game->argNimbleHullRepeat()['actions'];
+        $this->assertNotEmpty($repeat);
+        $this->assertEmpty(array_filter($repeat, $isFire), 'the repeat after a collision does not fire either');
+    }
+
+    public function testCollisionOnTheRepeatDoesNotResolveAThirdTime(): void {
+        $game = new NimbleHullUT();
+        $game->collideOnMove = 2;
+        $type = array_key_first(array_filter($game->playable_cards, fn($c) => $c['image_id'] === 22));
+        $actions = $game->upgradedCardActions($game->playable_cards[$type], '1');
+        $outcome = $game->processCardActions($actions, [SeasOfHavoc::NIMBLE_HULL_CHOICE, 'forward', 'skip', 'right']);
+        $this->assertTrue($outcome->collisionOccurred);
+        $this->assertFalse($outcome->nimbleRepeatPending);
+    }
+
+    public function testSkippingTheRepeatEndsTheCard(): void {
+        $game = new NimbleHullUT();
+        $game->setGameStateValue('nimble_hull_repeat_card_type', 5);
+        $this->assertSame(STATE_NEXT_PLAYER_SEA_PHASE, $game->actSkipNimbleHullRepeat());
+        $this->assertSame(0, (int) $game->getGameStateValue('nimble_hull_repeat_card_type'));
     }
 
     public function testImprovisationCanUseNimbleHullOnCopiedSailingCard(): void {

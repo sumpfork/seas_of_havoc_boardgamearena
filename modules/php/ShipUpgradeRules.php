@@ -110,7 +110,17 @@ trait ShipUpgradeRules
                             ],
                             [
                                 "action" => PrimitiveCardPlayAction::SEQUENCE->value,
-                                "actions" => array_merge($maneuver, $actions),
+                                // The card as usual, firing included, then its maneuver again.
+                                // The first resolution is its own sequence: if it collides, the
+                                // maneuver repeats after the collision (NimbleHullRepeat).
+                                "actions" => [
+                                    [
+                                        "action" => PrimitiveCardPlayAction::SEQUENCE->value,
+                                        "actions" => $actions,
+                                        "nimble_first_pass" => true,
+                                    ],
+                                    ...$maneuver,
+                                ],
                                 "name" => self::NIMBLE_HULL_CHOICE,
                             ],
                         ],

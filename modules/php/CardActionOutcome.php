@@ -32,6 +32,8 @@ final class CardActionOutcome
         public ?int $captainState = null,
         /** Set once the action at the next ship outline after the collision has been stored. */
         public bool $nextActionRecorded = false,
+        /** Set when Nimble Hull's first maneuver collided: the maneuver resolves again after the pivot. */
+        public bool $nimbleRepeatPending = false,
     ) {
     }
 
@@ -48,6 +50,7 @@ final class CardActionOutcome
         }
         $this->collisionOccurred = $this->collisionOccurred || $other->collisionOccurred;
         $this->nextActionRecorded = $this->nextActionRecorded || $other->nextActionRecorded;
+        $this->nimbleRepeatPending = $this->nimbleRepeatPending || $other->nimbleRepeatPending;
         $this->shipwreckEvents = array_merge($this->shipwreckEvents, $other->shipwreckEvents);
         $this->bootyCards = array_merge($this->bootyCards, $other->bootyCards);
     }
