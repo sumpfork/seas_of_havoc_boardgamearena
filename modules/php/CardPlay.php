@@ -757,6 +757,7 @@ trait CardPlay
      */
     function applyFlagAction(string $player_id, string $flag, string $resource = '', ?int $card_id = null): void
     {
+        $this->bga->playerStats->inc($this->flagStatName($flag, "actions"), 1, (int) $player_id);
         switch ($flag) {
             case "green":
                 if (!in_array($resource, ["sail", "cannonball", "doubloon"], true)) {

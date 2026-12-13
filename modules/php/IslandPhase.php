@@ -23,6 +23,24 @@ trait IslandPhase
         return ["green_flag", "tan_flag", "blue_flag", "red_flag"];
     }
 
+    /** Per-flag player stats: flag_<colour>_taken, _actions (incl. claiming its island slot) and _held (at game end). */
+    function flagStatNames(): array
+    {
+        $names = [];
+        foreach ($this->flagTokenKeys() as $token_key) {
+            foreach (["taken", "actions", "held"] as $kind) {
+                $names[] = $this->flagStatName($token_key, $kind);
+            }
+        }
+        return $names;
+    }
+
+    /** $flag is a colour ("green") or a token key ("green_flag"). */
+    function flagStatName(string $flag, string $kind): string
+    {
+        return "flag_" . preg_replace('/_flag$/', '', $flag) . "_$kind";
+    }
+
     /** Players who put a skiff on a Market card, and so have something to buy. */
     private function getMarketClaimants(): array
     {
@@ -313,6 +331,9 @@ trait IslandPhase
         }
 
         $taken_from_another_player = $current_owner !== null;
+        if (str_ends_with($token_key, "_flag")) {
+            $this->bga->playerStats->inc($this->flagStatName($token_key, "taken"), 1, (int) $player_id);
+        }
 
         self::DbQuery("REPLACE INTO unique_tokens (player_id, token_key) VALUES ('$player_id', '$token_key')");
         $token_name = $this->token_names[$token_key];
@@ -539,12 +560,14 @@ trait IslandPhase
                 $this->showResourceChoiceDialog($slotname, $number);
                 return STATE_ISLAND_TURN; // re-entered so the args offer the resource choice
             case "tan_flag":
+                $this->bga->playerStats->inc($this->flagStatName($slotname, "actions"), 1, (int) $player_id);
                 $this->playerGainResources($player_id, ["skiff" => -1]);
                 $this->acquireToken($player_id, $slotname);
                 $this->drawCards($player_id);
                 $this->occupyIslandSlot($player_id, $slotname, $number);
                 return "islandTurnDone";
             case "red_flag":
+                $this->bga->playerStats->inc($this->flagStatName($slotname, "actions"), 1, (int) $player_id);
                 $this->setGameStateValue("island_scraps_remaining", 1);
                 $this->playerGainResources($player_id, ["skiff" => -1]);
                 $this->acquireToken($player_id, $slotname);
@@ -557,6 +580,7 @@ trait IslandPhase
                 $this->occupyIslandSlot($player_id, $slotname, $number);
                 return "scrapCard";
             case "blue_flag":
+                $this->bga->playerStats->inc($this->flagStatName($slotname, "actions"), 1, (int) $player_id);
                 $this->playerGainResources($player_id, ["skiff" => -1]);
                 $this->acquireToken($player_id, $slotname);
                 $this->grantExtraTurn($player_id, "island");
@@ -606,6 +630,7 @@ trait IslandPhase
                 $this->occupyIslandSlot($player_id, $context, $number);
                 return "islandTurnDone";
             case "green_flag":
+                $this->bga->playerStats->inc($this->flagStatName($context, "actions"), 1, (int) $player_id);
                 $this->playerGainResources($player_id, [
                     $resource => 1,
                     "skiff" => -1,

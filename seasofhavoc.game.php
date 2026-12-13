@@ -316,6 +316,7 @@ class SeasOfHavoc extends Table
                     "hits_broadside", "hits_raking", "rams", "rammed", "rock_collisions", "damage_received"],
                 array_map(fn($source) => "infamy_from_$source", self::INFAMY_SOURCES),
                 ["play_order"],
+                $this->flagStatNames(),
             ),
             0,
         );

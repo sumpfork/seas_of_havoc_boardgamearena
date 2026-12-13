@@ -210,6 +210,66 @@
             "name": "Ship was Brig",
             "type": "int",
             "display": "limited"
+        },
+        "flag_green_taken": {
+            "id": 61,
+            "name": "Green Purser's Flag: times taken",
+            "type": "int"
+        },
+        "flag_green_actions": {
+            "id": 62,
+            "name": "Green Purser's Flag: flag actions used",
+            "type": "int"
+        },
+        "flag_green_held": {
+            "id": 63,
+            "name": "Green Purser's Flag: held at game end",
+            "type": "int"
+        },
+        "flag_tan_taken": {
+            "id": 64,
+            "name": "Tan Bosun's Flag: times taken",
+            "type": "int"
+        },
+        "flag_tan_actions": {
+            "id": 65,
+            "name": "Tan Bosun's Flag: flag actions used",
+            "type": "int"
+        },
+        "flag_tan_held": {
+            "id": 66,
+            "name": "Tan Bosun's Flag: held at game end",
+            "type": "int"
+        },
+        "flag_red_taken": {
+            "id": 67,
+            "name": "Red Shipwright's Flag: times taken",
+            "type": "int"
+        },
+        "flag_red_actions": {
+            "id": 68,
+            "name": "Red Shipwright's Flag: flag actions used",
+            "type": "int"
+        },
+        "flag_red_held": {
+            "id": 69,
+            "name": "Red Shipwright's Flag: held at game end",
+            "type": "int"
+        },
+        "flag_blue_taken": {
+            "id": 70,
+            "name": "Blue Sailor's Flag: times taken",
+            "type": "int"
+        },
+        "flag_blue_actions": {
+            "id": 71,
+            "name": "Blue Sailor's Flag: flag actions used",
+            "type": "int"
+        },
+        "flag_blue_held": {
+            "id": 72,
+            "name": "Blue Sailor's Flag: held at game end",
+            "type": "int"
         }
     },
     "value_labels": {

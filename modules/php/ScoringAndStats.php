@@ -51,6 +51,12 @@ trait ScoringAndStats
             $resources = array_sum($held);
             $this->bga->playerScoreAux->set((int) $player_id, $resources * 100 + max(0, 99 - $damage));
         }
+        foreach ($this->flagTokenKeys() as $token_key) {
+            $owner = $this->getTokenOwner($token_key);
+            if ($owner !== null) {
+                $this->bga->playerStats->set($this->flagStatName($token_key, "held"), 1, (int) $owner);
+            }
+        }
         $this->recordWinnerStats();
         $this->bga->notify->all("endScores", "", ["endScores" => $this->getEndScores()]);
 
