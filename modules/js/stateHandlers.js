@@ -51,6 +51,14 @@ define(["dojo/dom-class", "dojo/dom-construct", "dojo/query", g_gamethemeurl + "
           break;
         }
 
+        case "nimbleHullRepeat":
+          // Here, not in onUpdateActionButtons (which runs first): updateHandSelectionMode above
+          // closes any open card dialog.
+          if (this.isCurrentPlayerActive()) {
+            this.showNimbleHullRepeatDialog(args.args);
+          }
+          break;
+
         case "islandPhaseSetup": {
           if (this.player_captain === "corsair") {
             this.corsairOccupiedPlacementAvailable = true;
@@ -325,7 +333,6 @@ define(["dojo/dom-class", "dojo/dom-construct", "dojo/query", g_gamethemeurl + "
             this.statusBar.addActionButton(_("End turn"), () => {
               this.bgaPerformAction("actSkipNimbleHullRepeat", {});
             }, { color: "secondary" });
-            this.showNimbleHullRepeatDialog(args);
             break;
 
           case "postCollisionFire": {

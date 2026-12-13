@@ -1444,7 +1444,7 @@ class SeasOfHavoc extends Table
     }
 
     /**
-     * Studio only: Nimble Hull ramming on its repeated maneuver, then firing after the collision.
+     * Studio only: Nimble Hull ramming on its repeated maneuver.
      * Plays on to the next sea turn and gives the active player an active Nimble Hull, resources and
      * the left-or-right-then-fire card (image 41). Their ship faces north at (2,4) and a target sits
      * at (4,4): "right" resolved twice ends the first resolution (which fires) at (3,3) facing east,
@@ -1452,6 +1452,20 @@ class SeasOfHavoc extends Table
      * state without notifications: reload the page afterwards.
      */
     public function debug_nimbleHullRam(): void
+    {
+        $this->nimbleHullRamSetup([4, 4]);
+    }
+
+    /**
+     * Studio only: as debug_nimbleHullRam, but the target sits at (3,3), so "right" rams on the first
+     * resolution: after the collision (and its pivot) the player is offered the maneuver again.
+     */
+    public function debug_nimbleHullFirstRam(): void
+    {
+        $this->nimbleHullRamSetup([3, 3]);
+    }
+
+    private function nimbleHullRamSetup(array $target): void
     {
         for ($i = 0; $i < 3 && $this->gamestate->getCurrentMainStateId() !== STATE_SEA_TURN; $i++) {
             $this->debug_playToEndOfPhase();
@@ -1499,8 +1513,59 @@ class SeasOfHavoc extends Table
         }
         $this->seaboard->placeObject(2, 4, ["type" => "player_ship", "arg" => $ship_arg, "heading" => Heading::NORTH]);
         foreach ($others as $i => $other) {
-            [$x, $y] = $i === 0 ? [4, 4] : $parking[$i - 1];
+            [$x, $y] = $i === 0 ? $target : $parking[$i - 1];
             $this->seaboard->placeObject($x, $y, ["type" => "player_ship", "arg" => $other["arg"], "heading" => Heading::NORTH]);
+        }
+    }
+
+    /**
+     * Studio only: Rally the Flags. Plays on to the next sea turn, makes the active player the Pirate
+     * Queen with the green and tan flags and the Rally the Flags card in hand. With $flagOnBoard the
+     * blue flag is on the board to take (or skip); without, they hold all four, so there is nothing
+     * to take. Either way they lead on flags, so the card gains 1 Infamy. Reload the page afterwards.
+     */
+    public function debug_rallyTheFlags(bool $flagOnBoard = true): void
+    {
+        for ($i = 0; $i < 3 && $this->gamestate->getCurrentMainStateId() !== STATE_SEA_TURN; $i++) {
+            $this->debug_playToEndOfPhase();
+        }
+        if ($this->gamestate->getCurrentMainStateId() !== STATE_SEA_TURN) {
+            throw new \Bga\GameFramework\SystemException("No sea turn to rally the flags in");
+        }
+        $player_id = (int) $this->getActivePlayerId();
+        self::DbQuery("UPDATE player_captain SET captain_key = 'pirate_queen' WHERE player_id = '$player_id'");
+        $owned = $flagOnBoard ? ["green_flag", "tan_flag"] : $this->flagTokenKeys();
+        foreach ($this->flagTokenKeys() as $flag) {
+            $owner = in_array($flag, $owned, true) ? "'$player_id'" : "NULL";
+            self::DbQuery("REPLACE INTO unique_tokens (player_id, token_key) VALUES ($owner, '$flag')");
+        }
+        $rally = array_key_first(array_filter(
+            $this->playable_cards,
+            fn($c) => ($c["actions"][0]["ability"] ?? null) === "rally_the_flags",
+        ));
+        $this->cards->createCards([["type" => $rally, "type_arg" => 0, "nbr" => 1]], "hand", $player_id);
+    }
+
+    /**
+     * Studio only, during card purchases: makes the calling player the Merchant with a 2-doubloon
+     * booty token and exactly the given resources, to buy several claimed cards with one token.
+     * Reload the page afterwards.
+     */
+    public function debug_merchantBooty(int $cannonballs, int $sails, int $doubloons): void
+    {
+        $player_id = (int) $this->getCurrentPlayerId();
+        self::DbQuery("UPDATE player_captain SET captain_key = 'merchant' WHERE player_id = '$player_id'");
+        foreach ($this->getBootyTokensForPlayer($player_id) as $token) {
+            $this->cards->moveCard($token["id"], "booty_discard");
+        }
+        $two_doubloons = $this->booty_tokens["booty_token_3"]["image_id"];
+        $token = current(array_filter(
+            $this->cards->getCardsOfType("booty", $two_doubloons),
+            fn($c) => $c["location"] !== "booty_player",
+        ));
+        $this->cards->moveCard($token["id"], "booty_player", $player_id);
+        foreach (["cannonball" => $cannonballs, "sail" => $sails, "doubloon" => $doubloons] as $resource => $count) {
+            $this->playerSetResourceCount($player_id, $resource, $count);
         }
     }
 }
