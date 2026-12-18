@@ -279,7 +279,7 @@ final class SeasOfHavocTest extends TestCase
         $deck->locations["damage_deck"] = array_fill(0, 17, []);
         $this->assertSame(SeasOfHavoc::estimateProgression(8 / 25, 2, 0.5, 3), $game->getGameProgression());
         $deck->locations["damage_deck"] = [];
-        $this->assertSame(100, $game->getGameProgression());
+        $this->assertSame(SeasOfHavoc::estimateProgression(1, 2, 0.5, 3), $game->getGameProgression());
     }
 
     public function testEstimateProgressionCreditsSetupAndIslandPhasesAndFollowsThePace(): void
@@ -304,7 +304,10 @@ final class SeasOfHavocTest extends TestCase
             SeasOfHavoc::estimateProgression(0.5, 5, 0, 3),
             'a faster pace means fewer rounds left'
         );
-        $this->assertSame(99, SeasOfHavoc::estimateProgression(0.999, 20, 1, 3), 'only an empty deck is 100');
+        $this->assertSame(91, SeasOfHavoc::estimateProgression(1, 10, 0, 3), 'an empty deck still plays out the Sea Phase');
+        $this->assertSame(95, SeasOfHavoc::estimateProgression(1, 10, 0.5, 3));
+        $this->assertSame(99, SeasOfHavoc::estimateProgression(1, 10, 1, 3), 'the game end is 100, not the estimate');
+        $this->assertLessThan(99, SeasOfHavoc::estimateProgression(0.999, 10, 0.5, 3), 'nearly done still has the Sea Phase to play');
     }
 
     /** A card that moves twice can salvage a wreck, sail onto where it was placed again, and salvage it again. */

@@ -1222,23 +1222,22 @@ class SeasOfHavoc extends Table
     /**
      * Time played out of the time the game is expected to last, counting setup and each Island and
      * Sea Phase as one phase-length. The end condition ($done: share of the damage deck dealt or of
-     * the infamy target reached) only moves in Sea Phases; the Sea Phases still to come are projected
-     * from the pace so far, starting from a typical game length worth a few Sea Phases of evidence.
+     * the infamy target reached) only moves in Sea Phases, and the game ends once the Sea Phase that
+     * meets it is over; the Sea Phases still to come are projected from the pace so far, starting from a typical game length worth a few Sea Phases of evidence.
      */
     static function estimateProgression(float $done, int $phase_number, float $phase_progress, int $players): int
     {
         $done = max(0.0, min(1.0, $done));
-        if ($done >= 1) {
-            return 100;
-        }
         // phase_number: 0 during setup, 1 in the first Island Phase, 2 in the first Sea Phase, ...
         $elapsed = $phase_number + $phase_progress;
-        $seas_played = intdiv(max(0, $phase_number - 1), 2) + ($phase_number > 0 && $phase_number % 2 === 0 ? $phase_progress : 0);
+        $in_sea = $phase_number > 0 && $phase_number % 2 === 0;
+        $seas_played = intdiv(max(0, $phase_number - 1), 2) + ($in_sea ? $phase_progress : 0);
         // Median rounds in simulated games
         $expected_seas = [2 => 10, 3 => 6, 4 => 5][$players] ?? 4;
         $prior_weight = 3;
         $pace = ($done + $prior_weight / $expected_seas) / ($seas_played + $prior_weight);
-        $seas_left = (1 - $done) / $pace;
+        // Reaching the end condition still plays out the current Sea Phase (or the next one, from an Island Phase).
+        $seas_left = max((1 - $done) / $pace, $in_sea ? 1 - $phase_progress : 1);
         // Setup, then an Island and a Sea Phase per round; the game ends after a Sea Phase.
         $total = 1 + 2 * ($seas_played + $seas_left);
         return min(99, (int) round(100 * $elapsed / $total));
